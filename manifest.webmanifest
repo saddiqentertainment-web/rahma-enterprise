@@ -1,0 +1,38 @@
+{
+  "id": "./",
+  "name": "Rahma Enterprise",
+  "short_name": "Rahma Print",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fbfdfb",
+  "theme_color": "#075c56",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Services",
+      "url": "./#services"
+    },
+    {
+      "name": "Start an order",
+      "url": "./?open=order"
+    },
+    {
+      "name": "Messages",
+      "url": "./?open=messages"
+    }
+  ]
+}
