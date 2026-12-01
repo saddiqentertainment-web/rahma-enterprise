@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Customer administration | Rahma Enterprise</title><link rel="stylesheet" href="./style.css"><style>
+main{padding:3rem 0}.toolbar{display:flex;gap:.65rem;align-items:center;flex-wrap:wrap;margin:1rem 0}.sheet{overflow:auto;border:1px solid #cbded7;border-radius:12px;background:white}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:.8rem 1rem;border-bottom:1px solid #dcebe5;overflow-wrap:anywhere}thead{background:#e7f4ef}td:last-child{white-space:nowrap}
+</style></head><body>
+<header><div class="wrap nav"><a class="brand" href="./"><img src="./logo.svg" alt=""><span>Rahma<strong>Enterprise</strong></span></a><a href="./account.html">Account</a></div></header>
+<main class="wrap"><h1>Customer administration</h1><p id="status" role="status">Checking administrator access…</p>
+<div class="toolbar"><a id="sign-in" class="button" href="./account.html" hidden>Sign in</a><button id="sign-out" class="outline" hidden>Sign out</button></div>
+<section id="customers" hidden aria-label="Registered customer profiles"><div class="sheet"><table><thead><tr><th scope="col">Full name</th><th scope="col">Email address</th><th scope="col">Phone number</th><th scope="col">Profile created</th></tr></thead><tbody id="rows"></tbody></table></div><div class="toolbar"><button id="previous" class="outline" disabled>Previous</button><button id="next" class="outline" disabled>Next</button><span id="page"></span></div></section>
+</main><script type="module">
+const el = id => document.getElementById(id);
+const status = el('status'), table = el('customers'), rows = el('rows');
+const pageSize = 40;
+const date = new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'Africa/Freetown'});
+let generation = 0;
+const render = snapshots => {
+  rows.replaceChildren(...snapshots.map(snapshot => {
+    const {fullName,email,phone,createdAt} = snapshot.data();
+    const tr = document.createElement('tr');
+    for (const value of [fullName,email,phone,createdAt?.toDate ? date.format(createdAt.toDate()) : '']) {
+      const td = document.createElement('td');
+      td.textContent = value || '—';
+      tr.append(td);
+    }
+    return tr;
+  }));
+};
+async function start() {
+  const response = await fetch('./account-config.json',{cache:'no-store'});
+  if (!response.ok) throw Error('Configuration unavailable');
+  const {firebase} = await response.json();
+  if (!firebase?.apiKey || !firebase?.projectId || !firebase?.authDomain) {
+    status.textContent = 'The dashboard is ready. Connect Firebase to enable administrator sign-in and customer records.';
+    return;
+  }
+  const base = 'https://www.gstatic.com/firebasejs/11.10.0/firebase-';
+  const [core, a, f] = await Promise.all(['app','auth','firestore'].map(name => import(base + name + '.js')));
+  const app = core.initializeApp(firebase), auth = a.getAuth(app), db = f.getFirestore(app);
+  el('sign-out').onclick = () => a.signOut(auth).catch(() => { status.textContent = 'Could not sign out. Please try again.'; });
+  a.onAuthStateChanged(auth, async user => {
+    const current = ++generation;
+    render([]);
+    table.hidden = true;
+    el('sign-in').hidden = Boolean(user);
+    el('sign-out').hidden = !user;
+    if (!user) { status.textContent = 'Sign in with your administrator account.'; return; }
+    try {
+      const token = await a.getIdTokenResult(user,true);
+      if (current !== generation) return;
+      if (token.claims.admin !== true) { status.textContent = 'Administrator access is required.'; return; }
+      const cursors = [null];
+      let index = 0;
+      async function load(target) {
+        el('next').disabled = el('previous').disabled = true;
+        status.textContent = 'Loading customer profiles…';
+        try {
+          const constraints = [f.orderBy('createdAt','desc')];
+          if (cursors[target]) constraints.push(f.startAfter(cursors[target]));
+          constraints.push(f.limit(pageSize + 1));
+          const results = await f.getDocsFromServer(f.query(f.collection(db,'customerProfiles'),...constraints));
+          if (current !== generation) return;
+          index = target;
+          const documents = results.docs.slice(0,pageSize);
+          const more = results.size > pageSize;
+          if (more) cursors[index + 1] = documents.at(-1);
+          render(documents);
+          table.hidden = false;
+          el('page').textContent = 'Page ' + (index + 1);
+          el('previous').disabled = index === 0;
+          el('next').disabled = !more;
+          status.textContent = documents.length ? 'Customer profiles' : 'No customer profiles found.';
+        } catch {
+          if (current !== generation) return;
+          render([]);
+          table.hidden = true;
+          status.textContent = 'Customer profiles could not be loaded. Check the administrator role and database setup.';
+        }
+      }
+      el('previous').onclick = () => load(index-1);
+      el('next').onclick = () => load(index+1);
+      await load(0);
+    } catch {
+      if (current === generation) status.textContent = 'Could not verify administrator access.';
+    }
+  });
+}
+start().catch(() => { status.textContent = 'Administration is temporarily unavailable.'; });
+</script></body></html>
