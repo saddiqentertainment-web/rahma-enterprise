@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#075c56"><title>Account | Rahma Enterprise</title><link rel="stylesheet" href="./style.css"><style>
+.account-shell{max-width:650px;margin:clamp(2rem,8vw,6rem) auto;padding:clamp(1.2rem,5vw,3rem);border:1px solid #d1e4dc;border-radius:1.5rem;background:#fff;box-shadow:0 16px 50px #123c3420;animation:enter .45s ease both}.account-shell h1{font-size:clamp(2.1rem,8vw,3.5rem)}.account-tabs{display:flex;gap:.5rem;margin:1.3rem 0 1rem}.account-tabs button{flex:1}.account-tabs .outline[aria-pressed=true]{background:#075c56;color:#fff;border-color:#075c56}.account-tabs button,.account-shell a,.account-shell button{transition:background-color .2s,color .2s,box-shadow .2s}.account-section{animation:enter .3s ease both}.account-shell .help{margin-top:1rem}.staff-note{border-top:1px solid #d1e4dc;margin-top:1.65rem;padding-top:1.25rem}.staff-note h2{font-size:1.4rem}.staff-note a{text-decoration:underline;text-underline-offset:.2em}.account-brand{padding:.75rem 0}.account-brand a{display:inline-flex}@keyframes enter{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}@media(prefers-reduced-motion:reduce){.account-shell,.account-section{animation:none}.account-shell *{transition:none!important}}
+</style></head><body>
+<header><div class="wrap account-brand"><a class="brand" href="./"><img src="./logo.svg" alt=""><span>Rahma<strong>Enterprise</strong></span></a></div></header>
+<main class="wrap"><div class="account-shell"><p class="eyebrow"><span></span> RAHMA ENTERPRISE</p><h1>Your account</h1>
+<div class="account-tabs" role="group" aria-label="Account action"><button class="outline" id="sign-in" aria-pressed="true">Sign in</button><button class="outline" id="sign-up" aria-pressed="false">Sign up</button></div>
+<section class="account-section" id="account-panel" aria-labelledby="account-title"><h2 id="account-title" style="font-size:1.65rem">Sign in</h2>
+<p id="account-status" role="status">Checking account availability…</p>
+<div id="auth-controls" hidden><button class="button" id="google">Continue with Google</button><form id="phone"><label>Phone number<input name="number" type="tel" autocomplete="tel" placeholder="+232 76 000000" required></label><div id="recaptcha"></div><button class="outline">Send SMS code</button></form><form id="code" hidden><label>SMS code<input name="code" inputmode="numeric" autocomplete="one-time-code" required></label><button class="button">Verify code</button></form></div>
+<button id="sign-out" class="outline" hidden>Sign out</button>
+<a class="outline" href="./?open=order">Continue as a guest</a></section>
+<section class="staff-note" id="staff"><h2>Staff access</h2><p><a href="https://github.com/saddiqentertainment-web/rahma-enterprise/settings/pages">Manage website publishing on GitHub</a>. Sign in with your authorized GitHub account.</p><p id="inbox-note">The private staff inbox is awaiting a server connection.</p><a id="staff-inbox" hidden>Open the private staff inbox</a></section>
+</div></main><script type="module">
+const byId = id => document.getElementById(id);
+const status = byId('account-status'), controls = byId('auth-controls'), phone = byId('phone'), code = byId('code');
+const modes = {'sign-in':'Sign in','sign-up':'Sign up'};
+const choose = id => {
+  for (const key of Object.keys(modes)) byId(key).setAttribute('aria-pressed', String(key === id));
+  byId('account-title').textContent = modes[id];
+  if (typeof byId('account-panel').animate === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    byId('account-panel').getAnimations().forEach(animation => animation.cancel());
+    byId('account-panel').animate([{opacity:.65,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:220});
+  }
+};
+for (const key of Object.keys(modes)) byId(key).onclick = () => choose(key);
+if (new URLSearchParams(location.search).get('mode') === 'sign-up') choose('sign-up');
+async function start() {
+  const response = await fetch('./account-config.json',{cache:'no-store'});
+  const config = response.ok ? await response.json() : {};
+  if (typeof config.staffUrl === 'string' && config.staffUrl.startsWith('https://')) {
+    byId('staff-inbox').href = config.staffUrl;
+    byId('staff-inbox').hidden = false;
+    byId('inbox-note').hidden = true;
+  }
+  if (!config.firebase?.apiKey || !config.firebase?.authDomain || !config.firebase?.projectId) {
+    status.textContent = 'Google and SMS accounts are awaiting setup. You can still request a quote as a guest.';
+    return;
+  }
+  const version = '11.10.0';
+  const [core, sdk] = await Promise.all([
+    import('https://www.gstatic.com/firebasejs/' + version + '/firebase-app.js'),
+    import('https://www.gstatic.com/firebasejs/' + version + '/firebase-auth.js')
+  ]);
+  const auth = sdk.getAuth(core.initializeApp(config.firebase));
+  let verifier, confirmation;
+  sdk.onAuthStateChanged(auth, user => {
+    controls.hidden = Boolean(user);
+    code.hidden = true;
+    byId('sign-out').hidden = !user;
+    status.textContent = user ? 'Signed in as ' + (user.displayName || user.phoneNumber || user.email) : 'Continue with Google or verify your phone number by SMS.';
+  });
+  byId('google').onclick = async () => {
+    try { await sdk.signInWithPopup(auth,new sdk.GoogleAuthProvider()); }
+    catch { status.textContent = 'Google sign-in could not be completed. Please try again.'; }
+  };
+  phone.onsubmit = async event => {
+    event.preventDefault();
+    phone.querySelector('button').disabled = true;
+    try {
+      verifier ||= new sdk.RecaptchaVerifier(auth,'recaptcha',{size:'invisible'});
+      confirmation = await sdk.signInWithPhoneNumber(auth,phone.elements.number.value.trim(),verifier);
+      code.hidden = false;
+      code.elements.code.focus();
+      status.textContent = 'Enter the code sent to your phone.';
+    } catch {
+      verifier?.clear();
+      verifier = undefined;
+      status.textContent = 'The SMS code could not be sent. Check the number and country code.';
+    } finally { phone.querySelector('button').disabled = false; }
+  };
+  code.onsubmit = async event => {
+    event.preventDefault();
+    try { await confirmation.confirm(code.elements.code.value.trim()); }
+    catch { status.textContent = 'That code could not be verified. Please try again.'; }
+  };
+  byId('sign-out').onclick = () => sdk.signOut(auth).catch(() => { status.textContent = 'Sign-out failed. Please try again.'; });
+}
+start().catch(() => { status.textContent = 'Account sign-in could not load. You can still request a quote as a guest.'; });
+</script></body></html>
