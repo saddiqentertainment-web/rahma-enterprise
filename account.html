@@ -7,6 +7,14 @@
 <div class="account-tabs" role="group" aria-label="Account action"><button class="outline" id="sign-in" aria-pressed="true">Sign in</button><button class="outline" id="sign-up" aria-pressed="false">Sign up</button></div>
 <section class="account-section" id="account-panel" aria-labelledby="account-title"><h2 id="account-title" style="font-size:1.65rem">Sign in</h2>
 <p id="account-status" role="status">Checking account availability…</p>
+<form id="email-form"><fieldset id="email-fields" disabled style="display:grid;gap:12px;border:0;padding:0;margin:0">
+<label id="name-field" hidden>Full name<input name="fullName" type="text" autocomplete="name" maxlength="100"></label>
+<label>Email address<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+<label>Password<input name="password" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="current-password" aria-describedby="password-help" required><small id="password-help">Enter six digits using numbers only.</small></label>
+<button class="button" id="email-submit" type="submit">Sign in</button>
+<button class="plain" id="reset-password" type="button">Forgot password?</button>
+</fieldset></form>
+<p id="provider-label" hidden>Or continue with Google or SMS</p>
 <div id="auth-controls" hidden><button class="button" id="google">Continue with Google</button><form id="phone"><label>Phone number<input name="number" type="tel" autocomplete="tel" placeholder="+232 76 000000" required></label><div id="recaptcha"></div><button class="outline">Send SMS code</button></form><form id="code" hidden><label>SMS code<input name="code" inputmode="numeric" autocomplete="one-time-code" required></label><button class="button">Verify code</button></form></div>
 <button id="sign-out" class="outline" hidden>Sign out</button>
 <a class="outline" href="./?open=order">Continue as a guest</a></section>
@@ -14,8 +22,18 @@
 </div></main><script type="module">
 const byId = id => document.getElementById(id);
 const status = byId('account-status'), controls = byId('auth-controls'), phone = byId('phone'), code = byId('code');
+const emailForm = byId('email-form');
+const fullName = emailForm.elements.fullName;
+let currentMode = 'sign-in';
 const modes = {'sign-in':'Sign in','sign-up':'Sign up'};
 const choose = id => {
+  currentMode = id;
+  const creating = id === 'sign-up';
+  byId('name-field').hidden = !creating;
+  fullName.required = creating;
+  emailForm.elements.password.autocomplete = creating ? 'new-password' : 'current-password';
+  byId('email-submit').textContent = creating ? 'Create account' : 'Sign in';
+  byId('reset-password').hidden = creating;
   for (const key of Object.keys(modes)) byId(key).setAttribute('aria-pressed', String(key === id));
   byId('account-title').textContent = modes[id];
   if (typeof byId('account-panel').animate === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -34,7 +52,7 @@ async function start() {
     byId('inbox-note').hidden = true;
   }
   if (!config.firebase?.apiKey || !config.firebase?.authDomain || !config.firebase?.projectId) {
-    status.textContent = 'Google and SMS accounts are awaiting setup. You can still request a quote as a guest.';
+    status.textContent = 'Account creation and sign-in are awaiting setup. You can still request a quote as a guest.';
     return;
   }
   const version = '11.10.0';
@@ -46,10 +64,61 @@ async function start() {
   let verifier, confirmation;
   sdk.onAuthStateChanged(auth, user => {
     controls.hidden = Boolean(user);
+    emailForm.hidden = Boolean(user);
+    byId('email-fields').disabled = false;
+    byId('provider-label').hidden = Boolean(user);
+    emailForm.elements.password.value = '';
     code.hidden = true;
     byId('sign-out').hidden = !user;
-    status.textContent = user ? 'Signed in as ' + (user.displayName || user.phoneNumber || user.email) : 'Continue with Google or verify your phone number by SMS.';
+    status.textContent = user ? 'Signed in as ' + (user.displayName || user.phoneNumber || user.email) : 'Use your email and password, Google account, or phone number.';
   });
+  emailForm.onsubmit = async event => {
+    event.preventDefault();
+    const {email, password} = emailForm.elements;
+    const name = fullName.value.trim();
+    const creating = currentMode === 'sign-up';
+    if (creating && !name) {
+      status.textContent = 'Enter your full name.';
+      fullName.focus();
+      return;
+    }
+    if (!/^[0-9]{6}$/.test(password.value)) {
+      status.textContent = 'Enter exactly six digits.';
+      return;
+    }
+    const button = byId('email-submit');
+    button.disabled = true;
+    try {
+      if (creating) {
+        const {user} = await sdk.createUserWithEmailAndPassword(auth, email.value.trim(), password.value);
+        try {
+          await sdk.updateProfile(user, {displayName: name});
+          status.textContent = 'Account created. Signed in as ' + name + '.';
+        } catch {
+          status.textContent = 'Account created. Your name could not be saved.';
+        }
+      } else {
+        await sdk.signInWithEmailAndPassword(auth, email.value.trim(), password.value);
+      }
+    } catch {
+      status.textContent = creating ? 'Could not create an account. If you already have one, sign in or reset your password.' : 'Could not sign in. Check your email and password or request a reset.';
+    } finally {
+      password.value = '';
+      button.disabled = false;
+    }
+  };
+  byId('reset-password').onclick = async () => {
+    const email = emailForm.elements.email;
+    if (!email.reportValidity()) return;
+    const button = byId('reset-password');
+    button.disabled = true;
+    try {
+      await sdk.sendPasswordResetEmail(auth, email.value.trim());
+      status.textContent = 'If an account exists for that email, check your inbox for a reset link.';
+    } catch {
+      status.textContent = 'The reset request could not be completed. Please try again.';
+    } finally { button.disabled = false; }
+  };
   byId('google').onclick = async () => {
     try { await sdk.signInWithPopup(auth,new sdk.GoogleAuthProvider()); }
     catch { status.textContent = 'Google sign-in could not be completed. Please try again.'; }
