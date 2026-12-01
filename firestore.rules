@@ -1,0 +1,29 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function admin() {
+      return request.auth != null && request.auth.token.get('admin', false) == true;
+    }
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function validProfile(data) {
+      return data.keys().hasAll(['fullName', 'email', 'phone', 'createdAt'])
+        && data.keys().hasOnly(['fullName', 'email', 'phone', 'createdAt'])
+        && data.fullName is string && data.fullName.size() <= 100
+        && data.email is string && data.email.size() <= 254
+        && data.email == request.auth.token.get('email', '')
+        && data.phone is string && data.phone.size() <= 32
+        && data.phone == request.auth.token.get('phone_number', '')
+        && data.createdAt is timestamp;
+    }
+    match /customerProfiles/{uid} {
+      allow get: if owner(uid) || admin();
+      allow list: if admin() && request.query.limit <= 50;
+      allow create: if owner(uid) && validProfile(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if owner(uid) && validProfile(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+    }
+  }
+}
