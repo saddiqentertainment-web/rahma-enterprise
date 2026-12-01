@@ -18,7 +18,7 @@
 <div id="auth-controls" hidden><button class="button" id="google">Continue with Google</button><form id="phone"><label>Phone number<input name="number" type="tel" autocomplete="tel" placeholder="+232 76 000000" required></label><div id="recaptcha"></div><button class="outline">Send SMS code</button></form><form id="code" hidden><label>SMS code<input name="code" inputmode="numeric" autocomplete="one-time-code" required></label><button class="button">Verify code</button></form></div>
 <button id="sign-out" class="outline" hidden>Sign out</button>
 <a class="outline" href="./?open=order">Continue as a guest</a></section>
-<section class="staff-note" id="staff"><h2>Staff access</h2><p><a href="https://github.com/saddiqentertainment-web/rahma-enterprise/settings/pages">Manage website publishing on GitHub</a>. Sign in with your authorized GitHub account.</p><p id="inbox-note">The private staff inbox is awaiting a server connection.</p><a id="staff-inbox" hidden>Open the private staff inbox</a></section>
+<section class="staff-note" id="staff"><h2>Staff access</h2><p><a href="https://github.com/saddiqentertainment-web/rahma-enterprise/settings/pages">Manage website publishing on GitHub</a>. Sign in with your authorized GitHub account.</p><p><a href="./admin.html">Open customer administration</a></p><p id="inbox-note">The private staff inbox is awaiting a server connection.</p><a id="staff-inbox" hidden>Open the private staff inbox</a></section>
 </div></main><script type="module">
 const byId = id => document.getElementById(id);
 const status = byId('account-status'), controls = byId('auth-controls'), phone = byId('phone'), code = byId('code');
@@ -62,6 +62,30 @@ async function start() {
   ]);
   const auth = sdk.getAuth(core.initializeApp(config.firebase));
   let verifier, confirmation;
+  let profileStore;
+  async function saveCustomerProfile(user) {
+    if (config.customerProfilesEnabled !== true) return;
+    profileStore ||= import('https://www.gstatic.com/firebasejs/' + version + '/firebase-firestore.js');
+    const fs = await profileStore;
+    const {claims} = await sdk.getIdTokenResult(user);
+    const db = fs.getFirestore(auth.app);
+    const target = fs.doc(db,'customerProfiles',user.uid);
+    await fs.runTransaction(db,async tx => {
+      const current = await tx.get(target);
+      const previous = current.data();
+      const data = {
+        fullName: user.displayName?.trim().slice(0,100) || previous?.fullName || '',
+        email: claims.email || '',
+        phone: claims.phone_number || '',
+        createdAt: previous?.createdAt || fs.serverTimestamp()
+      };
+      if (!previous || ['fullName','email','phone'].some(key => data[key] !== previous[key])) tx.set(target,data);
+    });
+  }
+  function syncCustomerProfile(user) {
+    if (!user) return;
+    saveCustomerProfile(user).catch(() => console.warn('Customer dashboard profile could not be synced.'));
+  }
   sdk.onAuthStateChanged(auth, user => {
     controls.hidden = Boolean(user);
     emailForm.hidden = Boolean(user);
@@ -70,6 +94,7 @@ async function start() {
     emailForm.elements.password.value = '';
     code.hidden = true;
     byId('sign-out').hidden = !user;
+    syncCustomerProfile(user);
     status.textContent = user ? 'Signed in as ' + (user.displayName || user.phoneNumber || user.email) : 'Use your email and password, Google account, or phone number.';
   });
   emailForm.onsubmit = async event => {
@@ -93,6 +118,7 @@ async function start() {
         const {user} = await sdk.createUserWithEmailAndPassword(auth, email.value.trim(), password.value);
         try {
           await sdk.updateProfile(user, {displayName: name});
+          syncCustomerProfile(user);
           status.textContent = 'Account created. Signed in as ' + name + '.';
         } catch {
           status.textContent = 'Account created. Your name could not be saved.';
