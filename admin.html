@@ -47,7 +47,9 @@ async function start() {
     try {
       const token = await a.getIdTokenResult(user,true);
       if (current !== generation) return;
-      if (token.claims.admin !== true) { status.textContent = 'Administrator access is required.'; return; }
+      const role = token.claims.admin === true || (await f.getDocFromServer(f.doc(db,'adminRoles',user.uid))).exists();
+      if (current !== generation) return;
+      if (!role) { status.textContent = 'Administrator access is required.'; return; }
       el('moderate').hidden = false;
       const cursors = [null];
       let index = 0;
