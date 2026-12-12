@@ -33,7 +33,8 @@ const icons = {
 const orders = q('#order-form');
 
 function show(id) {
-  q('#' + id).showModal();
+  const dialog = q('#' + id);
+  if (dialog && !dialog.open) dialog.showModal();
 }
 document.querySelectorAll('[data-open]').forEach(button => button.onclick = () => show(button.dataset.open));
 document.querySelectorAll('dialog .close').forEach(button => button.onclick = () => button.closest('dialog').close());
@@ -42,7 +43,7 @@ function icon(type) {
   node.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="' + icons[type] + '"/></svg>';
   return node;
 }
-api('./services.json').then(services => {
+const serviceRequest = api('./services.json').then(services => {
   const filters = q('#filters'), cards = q('#cards'), select = q('select', orders);
   select.append(new Option('Choose a service', ''));
   for (const [name] of services) select.append(new Option(name, name));
@@ -63,7 +64,19 @@ api('./services.json').then(services => {
     filters.append(button);
   }
   render(categories[0]);
-}).catch(err => q('#cards').textContent = err.message);
+});
+serviceRequest.catch(err => q('#cards').textContent = err.message);
+document.querySelectorAll('[data-service]').forEach(button => {
+  button.addEventListener('click', async () => {
+    try {
+      await serviceRequest;
+      const select = q('select', orders);
+      select.value = button.dataset.service;
+      if (!select.value) throw new Error('Choose a service in the order form.');
+      show('order');
+    } catch (error) { show('order'); q('.status', orders).textContent = error.message; }
+  });
+});
 const installButton = q('#install-app');
 let installPrompt;
 window.addEventListener('beforeinstallprompt', event => {
@@ -90,5 +103,16 @@ orders.addEventListener('submit', event => {
   event.preventDefault();
   const form = new FormData(orders);
   const message = ['Rahma Enterprise quote request', 'Service: ' + form.get('service'), 'Name: ' + form.get('name'), 'Phone: ' + form.get('phone'), 'Quantity: ' + form.get('quantity'), 'Details: ' + form.get('details')].join('\n');
+  location.href = 'https://wa.me/23276705726?text=' + encodeURIComponent(message);
+});
+
+const quickMessage = q('#quick-message');
+if (quickMessage) quickMessage.addEventListener('submit', event => {
+  event.preventDefault();
+  const fields = new FormData(quickMessage);
+  const name = String(fields.get('name') || '').trim();
+  const note = String(fields.get('message') || '').trim();
+  if (!name || !note) { return; }
+  const message = ['Hello Rahma Enterprise!', 'Name: ' + name, note].join('\n');
   location.href = 'https://wa.me/23276705726?text=' + encodeURIComponent(message);
 });
