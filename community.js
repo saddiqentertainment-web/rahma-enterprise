@@ -70,7 +70,10 @@ async function start() {
     let result;
     try { result = await a.getIdTokenResult(user,true); }
     catch { if (live()) status.textContent = 'Could not verify your session. Sign in again.'; return; }
-    const admin = result.claims.admin === true;
+    let admin = result.claims.admin === true;
+    if (!admin) {
+      try { admin = (await f.getDocFromServer(f.doc(db,'adminRoles',user.uid))).exists(); } catch {}
+    }
     if (!live()) return;
     currentProfile = await readProfile(user.uid);
     form.querySelector('[type=submit]').disabled = false;
