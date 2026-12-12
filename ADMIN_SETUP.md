@@ -5,7 +5,7 @@ The public GitHub Pages dashboard at admin.html uses Firebase Authentication and
 1. Create or select the Rahma Enterprise Firebase project and register a web app. Enable Email/Password sign-in and any desired Google or phone providers. Authorize saddiqentertainment-web.github.io. Under Authentication settings, require a numeric character, a lowercase letter and minimum length 6 for new passwords; encourage 8 or more characters.
 2. Enable Cloud Firestore. Review and deploy firestore.rules to the correct project. If the project already has other rules, merge only the customerProfiles match and named helper functions after checking for overlapping grants.
 3. Update account-config.json with the Firebase web configuration and set customerProfilesEnabled and communityEnabled to true after the corresponding rules have been deployed and verified. Never commit service account credentials.
-4. Locate the owner's verified Firebase user UID. From a trusted environment with the Firebase Admin SDK initialized, give only that UID the admin custom claim. Preserve any other existing claims:
+4. Locate the owner's confirmed Firebase user UID. The Firebase project owner can create a document at adminRoles/{uid} from the Firestore console, using that exact user UID as the document ID. This collection cannot be written from the website. Alternatively, from a trusted environment with the Firebase Admin SDK initialized, give only that UID the admin custom claim. Preserve any other existing claims:
    ```js
    const owner = await auth.getUser(ownerUid);
    await auth.setCustomUserClaims(owner.uid, {...owner.customClaims, admin: true});
