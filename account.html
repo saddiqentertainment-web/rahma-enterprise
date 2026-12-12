@@ -10,7 +10,7 @@
 <form id="email-form"><fieldset id="email-fields" disabled style="display:grid;gap:12px;border:0;padding:0;margin:0">
 <label id="name-field" hidden>Full name<input name="fullName" type="text" autocomplete="name" maxlength="100"></label>
 <label>Email address<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
-<label>Password<input name="password" type="password" maxlength="4096" autocomplete="current-password" aria-describedby="password-help" required><small id="password-help">Use at least 6 characters, with letters and numbers. 8 or more is recommended.</small></label>
+<label>Password<input name="password" type="password" maxlength="4096" autocomplete="current-password" aria-describedby="password-help" required><small id="password-help">Use at least 6 characters, with a lowercase letter and a number. 8 or more is recommended.</small></label>
 <button class="plain" id="toggle-password" type="button" aria-pressed="false">Show password</button><button class="button" id="email-submit" type="submit">Sign in</button>
 <button class="plain" id="reset-password" type="button">Forgot password?</button>
 </fieldset></form>
@@ -34,7 +34,7 @@ const choose = id => {
   const password = emailForm.elements.password;
   password.autocomplete = creating ? 'new-password' : 'current-password';
   password.minLength = creating ? 6 : 1;
-  byId('password-help').textContent = creating ? 'At least 6 characters with letters and numbers. 8 or more is recommended.' : 'Enter your existing password.';
+  byId('password-help').textContent = creating ? 'At least 6 characters with a lowercase letter and a number. 8 or more is recommended.' : 'Enter your existing password.';
   password.type = 'password';
   byId('toggle-password').textContent = 'Show password';
   byId('toggle-password').setAttribute('aria-pressed','false');
@@ -100,17 +100,21 @@ async function start() {
     if (!user) return;
     saveCustomerProfile(user).catch(() => console.warn('Customer dashboard profile could not be synced.'));
   }
+  const googleEnabled = config.googleEnabled === true;
+  const phoneEnabled = config.phoneEnabled === true;
+  byId('google').hidden = !googleEnabled;
+  phone.hidden = !phoneEnabled;
   sdk.onAuthStateChanged(auth, user => {
-    controls.hidden = Boolean(user);
+    controls.hidden = Boolean(user) || (!googleEnabled && !phoneEnabled);
     emailForm.hidden = Boolean(user);
     byId('email-fields').disabled = false;
-    byId('provider-label').hidden = Boolean(user);
+    byId('provider-label').hidden = Boolean(user) || (!googleEnabled && !phoneEnabled);
     emailForm.elements.password.value = '';
     code.hidden = true;
     byId('sign-out').hidden = !user;
     byId('community-link').hidden = !user;
     syncCustomerProfile(user);
-    status.textContent = user ? 'Signed in as ' + (user.displayName || user.phoneNumber || user.email) : 'Use your email and password, Google account, or phone number.';
+    status.textContent = user ? 'Signed in as ' + (user.displayName || user.phoneNumber || user.email) : 'Sign in with your email and password.';
   });
   emailForm.onsubmit = async event => {
     event.preventDefault();
@@ -122,8 +126,8 @@ async function start() {
       fullName.focus();
       return;
     }
-    if (creating && (password.value.length < 6 || !/[A-Za-z]/.test(password.value) || !/[0-9]/.test(password.value))) {
-      status.textContent = 'Use at least 6 characters including a letter and a number.';
+    if (creating && (password.value.length < 6 || !/[a-z]/.test(password.value) || !/[0-9]/.test(password.value))) {
+      status.textContent = 'Use at least 6 characters including a lowercase letter and a number.';
       return;
     }
     const button = byId('email-submit');
