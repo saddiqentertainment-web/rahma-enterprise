@@ -1,4 +1,15 @@
 {
-  "firebase": null,
+  "firebase": {
+    "apiKey": "AIzaSyBLeknKLOTPtjxMCQEEebqvPigcLRc8vOU",
+    "authDomain": "rahma-enterprise.firebaseapp.com",
+    "projectId": "rahma-enterprise",
+    "storageBucket": "rahma-enterprise.firebasestorage.app",
+    "messagingSenderId": "368081787764",
+    "appId": "1:368081787764:web:655aa6d9970f3a1c5baa21"
+  },
+  "customerProfilesEnabled": true,
+  "communityEnabled": true,
+  "googleEnabled": false,
+  "phoneEnabled": false,
   "staffUrl": null
 }
