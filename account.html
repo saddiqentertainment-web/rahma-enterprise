@@ -4,21 +4,21 @@
 </style></head><body>
 <header><div class="wrap account-brand"><a class="brand" href="./"><img src="./logo.svg" alt=""><span>Rahma<strong>Enterprise</strong></span></a></div></header>
 <main class="wrap"><div class="account-shell"><p class="eyebrow"><span></span> RAHMA ENTERPRISE</p><h1>Your account</h1>
-<div class="account-tabs" role="group" aria-label="Account action"><button class="outline" id="sign-in" aria-pressed="true">Sign in</button><button class="outline" id="sign-up" aria-pressed="false">Sign up</button></div>
+<p class="help">Your email and phone are visible to you and authorized staff. Your chosen community name, handle, picture and activity are visible to signed-in members. <a href="./privacy.html" style="text-decoration:underline">Privacy information</a></p><div class="account-tabs" role="group" aria-label="Account action"><button class="outline" id="sign-in" aria-pressed="true">Sign in</button><button class="outline" id="sign-up" aria-pressed="false">Sign up</button></div>
 <section class="account-section" id="account-panel" aria-labelledby="account-title"><h2 id="account-title" style="font-size:1.65rem">Sign in</h2>
 <p id="account-status" role="status">Checking account availability…</p>
 <form id="email-form"><fieldset id="email-fields" disabled style="display:grid;gap:12px;border:0;padding:0;margin:0">
 <label id="name-field" hidden>Full name<input name="fullName" type="text" autocomplete="name" maxlength="100"></label>
 <label>Email address<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
-<label>Password<input name="password" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="current-password" aria-describedby="password-help" required><small id="password-help">Enter six digits using numbers only.</small></label>
-<button class="button" id="email-submit" type="submit">Sign in</button>
+<label>Password<input name="password" type="password" maxlength="4096" autocomplete="current-password" aria-describedby="password-help" required><small id="password-help">Use at least 6 characters, with letters and numbers. 8 or more is recommended.</small></label>
+<button class="plain" id="toggle-password" type="button" aria-pressed="false">Show password</button><button class="button" id="email-submit" type="submit">Sign in</button>
 <button class="plain" id="reset-password" type="button">Forgot password?</button>
 </fieldset></form>
 <p id="provider-label" hidden>Or continue with Google or SMS</p>
 <div id="auth-controls" hidden><button class="button" id="google">Continue with Google</button><form id="phone"><label>Phone number<input name="number" type="tel" autocomplete="tel" placeholder="+232 76 000000" required></label><div id="recaptcha"></div><button class="outline">Send SMS code</button></form><form id="code" hidden><label>SMS code<input name="code" inputmode="numeric" autocomplete="one-time-code" required></label><button class="button">Verify code</button></form></div>
-<button id="sign-out" class="outline" hidden>Sign out</button>
+<p id="community-link" hidden><a class="button" href="./community.html">Open your profile and community</a></p><button id="sign-out" class="outline" hidden>Sign out</button>
 <a class="outline" href="./?open=order">Continue as a guest</a></section>
-<section class="staff-note" id="staff"><h2>Staff access</h2><p><a href="https://github.com/saddiqentertainment-web/rahma-enterprise/settings/pages">Manage website publishing on GitHub</a>. Sign in with your authorized GitHub account.</p><p><a href="./admin.html">Open customer administration</a></p><p id="inbox-note">The private staff inbox is awaiting a server connection.</p><a id="staff-inbox" hidden>Open the private staff inbox</a></section>
+<section class="staff-note" id="staff"><h2>Staff access</h2><p><a href="https://github.com/saddiqentertainment-web/rahma-enterprise/settings/pages">Manage website publishing on GitHub</a>. Sign in with your authorized GitHub account.</p><p><a href="./admin.html">Open administration dashboard</a></p><p><a href="./community.html">Explore Rahma community</a></p><p id="inbox-note">The private staff inbox is awaiting a server connection.</p><a id="staff-inbox" hidden>Open the private staff inbox</a></section>
 </div></main><script type="module">
 const byId = id => document.getElementById(id);
 const status = byId('account-status'), controls = byId('auth-controls'), phone = byId('phone'), code = byId('code');
@@ -31,7 +31,13 @@ const choose = id => {
   const creating = id === 'sign-up';
   byId('name-field').hidden = !creating;
   fullName.required = creating;
-  emailForm.elements.password.autocomplete = creating ? 'new-password' : 'current-password';
+  const password = emailForm.elements.password;
+  password.autocomplete = creating ? 'new-password' : 'current-password';
+  password.minLength = creating ? 6 : 1;
+  byId('password-help').textContent = creating ? 'At least 6 characters with letters and numbers. 8 or more is recommended.' : 'Enter your existing password.';
+  password.type = 'password';
+  byId('toggle-password').textContent = 'Show password';
+  byId('toggle-password').setAttribute('aria-pressed','false');
   byId('email-submit').textContent = creating ? 'Create account' : 'Sign in';
   byId('reset-password').hidden = creating;
   for (const key of Object.keys(modes)) byId(key).setAttribute('aria-pressed', String(key === id));
@@ -41,6 +47,14 @@ const choose = id => {
     byId('account-panel').animate([{opacity:.65,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:220});
   }
 };
+byId('toggle-password').onclick = () => {
+  const password = emailForm.elements.password;
+  const visible = password.type === 'password';
+  password.type = visible ? 'text' : 'password';
+  byId('toggle-password').textContent = visible ? 'Hide password' : 'Show password';
+  byId('toggle-password').setAttribute('aria-pressed', String(visible));
+};
+choose('sign-in');
 for (const key of Object.keys(modes)) byId(key).onclick = () => choose(key);
 if (new URLSearchParams(location.search).get('mode') === 'sign-up') choose('sign-up');
 async function start() {
@@ -94,6 +108,7 @@ async function start() {
     emailForm.elements.password.value = '';
     code.hidden = true;
     byId('sign-out').hidden = !user;
+    byId('community-link').hidden = !user;
     syncCustomerProfile(user);
     status.textContent = user ? 'Signed in as ' + (user.displayName || user.phoneNumber || user.email) : 'Use your email and password, Google account, or phone number.';
   });
@@ -107,8 +122,8 @@ async function start() {
       fullName.focus();
       return;
     }
-    if (!/^[0-9]{6}$/.test(password.value)) {
-      status.textContent = 'Enter exactly six digits.';
+    if (creating && (password.value.length < 6 || !/[A-Za-z]/.test(password.value) || !/[0-9]/.test(password.value))) {
+      status.textContent = 'Use at least 6 characters including a letter and a number.';
       return;
     }
     const button = byId('email-submit');
